@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fafafc">
+<title>色屿 · 色卡生成器</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+ <div class="wrap bar">
+  <a href="#studio" class="brand" aria-label="色屿首页"><img alt="" src="logo.svg">色屿</a>
+  <nav aria-label="主导航"><a href="#studio">色卡生成器</a><a href="#explore">灵感库</a><a href="#saved">我的收藏</a></nav>
+  <div class="head-actions"><button id="history" class="plain"><i data-icon="history"></i>历史记录</button><span class="divider"></span><button id="help" class="icon" aria-label="使用帮助" title="使用帮助"><i data-icon="help"></i></button></div>
+ </div>
+</header>
+<main class="wrap">
+ <div id="studio">
+  <aside class="settings">
+   <div class="heading row"><h2><i data-icon="settings"></i>配色设置</h2><button class="plain quiet" id="reset"><i data-icon="reset"></i>重置</button></div>
+   <div class="field">
+    <div class="label"><span>指定颜色</span><small>选填</small></div>
+    <div id="anchors"></div>
+    <button class="add" id="add"><span class="wheel"></span>添加颜色<i data-icon="plus"></i></button>
+   </div>
+   <div class="field">
+    <div class="label"><label for="brief">风格描述</label><small>选填</small></div>
+    <div class="prompt"><textarea id="brief" placeholder="比如，夏日傍晚的海边，温柔又浪漫…" rows="3" maxlength="140"></textarea><button type="button" class="icon" id="idea" title="试试一句灵感" aria-label="换一句风格描述"><i data-icon="dice"></i></button></div>
+    <div class="styles" id="chips"></div>
+   </div>
+   <div class="field">
+    <div class="label">颜色数量</div>
+    <div id="counts" class="counts"></div>
+   </div>
+   <div class="go">
+    <button id="generate" class="btn primary"><i data-icon="spark"></i>生成色卡</button>
+    <button id="random" class="btn secondary"><i data-icon="shuffle"></i>随机生成</button>
+   </div>
+  </aside>
+  <section class="workspace" id="workspace" aria-label="生成的色卡">
+   <div class="toolbar row">
+    <div class="title-group"><h1 id="paletteTitle" aria-live="polite"></h1><button class="icon small" id="rename" title="修改色卡名称" aria-label="修改色卡名称"><i data-icon="pencil"></i></button></div>
+    <div class="actions">
+     <button class="icon" id="undo" title="撤销" aria-label="撤销"><i data-icon="undo"></i></button>
+     <button class="icon" id="redo" title="重做" aria-label="重做"><i data-icon="redo"></i></button>
+     <span class="divider"></span>
+     <div class="save-group"><button class="btn secondary" id="save"></button><button class="btn secondary" id="studioAlbum" title="管理所属合集" aria-label="管理所属合集" hidden><i data-icon="folder"></i></button></div>
+     <button class="btn black" id="export"><i data-icon="download"></i><span>导出色卡</span></button>
+    </div>
+   </div>
+   <div class="palette" id="palette"></div>
+   <div class="under row">
+    <span class="hint"><i data-icon="mouse"></i><span>点击色块复制色值<span class="wide-hint">，锁定喜欢的颜色后可重新生成</span></span></span>
+    <div class="formats">
+     <div class="select"><select id="format" aria-label="色值格式"><option>HEX</option><option>RGB</option><option>HSL</option></select><i data-icon="chevron"></i></div>
+     <span class="divider"></span><button class="plain" id="copyAll"><i data-icon="copy"></i>复制全部</button>
+    </div>
+   </div>
+   <section class="studies">
+    <div class="row"><h2>应用预览</h2><button class="plain quiet" id="expand"><i data-icon="expand"></i>放大查看</button></div>
+    <div id="art"></div>
+   </section>
+  </section>
+ </div>
+ <section id="library" hidden>
+  <div class="shelf-head row"><h1 id="shelfTitle"></h1><div class="shelf-actions"><label class="search"><i data-icon="search"></i><input id="search" placeholder="搜索色卡名称或色名" type="search" maxlength="48" aria-label="搜索色卡"></label><button class="btn primary" id="createAlbum" hidden><i data-icon="plus"></i>新建合集</button></div></div>
+  <div id="filters"></div>
+  <div id="albumTools" hidden></div>
+  <div id="tiles"></div>
+ </section>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="names.js"></script><script src="palettes.js"></script><script src="engine.js"></script>
+<script src="shore.js"></script><script src="art.js"></script><script src="app.js"></script>
+</body>
+</html>
