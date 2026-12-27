@@ -165,7 +165,8 @@ $('#palette').onclick=e=>{
   const fixed=state.items.map((v,index)=>({...v,index})).filter(q=>q.index!==i);
   if(mode==='photo'){swapSpot(i);return}
   if(state.items.length===1){toast('请先增加颜色数量');return}
-  const fresh=Hue.generate(state.items.length,state.brief,fixed).items[i];
+  // A single replacement stays in the requested slot, regardless of full-card order.
+  const fresh=Hue.generate(state.items.length,state.brief,fixed).items.find(c=>!c.locked);
   modify(q=>q.items[i]=fresh)
  }else{const value=Hue.format(c.hex,format);copy(value,'已复制 '+value)}
 };
@@ -183,13 +184,16 @@ function go(random=false){
  if(!random&&mode==='photo'){refreshSample();return}
  let pins=locks(),n=state.count||Math.max(Math.min(12,pins.length+1),Math.floor(3+Math.random()*6));
  if(n<pins.length){toast('颜色数量少于指定色，请增加数量或解除锁定');return}
- if(n===pins.length&&n===state.items.length){toast('全部颜色已锁定，请解锁一色或增加数量');return}
  const brief=random?'':state.brief.trim();
  const {title,items,matched}=Hue.generate(n,brief,pins);
- apply({title:n===pins.length?'自选配色':title,items,count:state.count,brief});
- if(n===pins.length)toast('指定颜色已填满色卡，可增加数量来补色');
+ const full=n===pins.length&&n===state.items.length;
+ if(full&&items.every((c,i)=>c.hex===state.items[i].hex)){
+   toast('已保留全部指定色，当前顺序无需调整');return
+ }
+ apply({title:full?state.title:title,items,count:state.count,brief});
+ if(n===pins.length)toast('已保留全部指定色并自动排列');
  else if(brief&&!matched)toast('未识别到风格，已自动搭配。可试试「复古」或「低饱和」');
- else if(random&&pins.length)toast('已保留锁定色，随机搭配其余颜色');
+ else if(pins.length)toast('已保留指定色，按明暗和色调自动排列');
  if(matchMedia('(max-width:960px)').matches)window.scrollTo({top:0,behavior:'smooth'})
 }
 $('#generate').onclick=()=>go();$('#random').onclick=()=>go(true);
@@ -514,7 +518,8 @@ $('#help').onclick=()=>dialog('使用帮助','<div class="explain">'+[
  ['从哪里开始？','在「自由配色」里直接点「随机生成」即可。默认生成 5 色，数量栏的更多选项支持 2 至 12 色，选「自动」可让数量随搭配变化。'],
  ['怎样指定颜色？','点「添加颜色」，可用取色器、HEX 或 RGB 数值。输入色名后点选建议会填入对应色值，也可直接填写自己的名字。色名是近似描述，以色值为准。'],
  ['怎么让配色更接近想法？','试试「雨后的森林，低饱和」或「粉紫色渐变」。风格通过本地关键词和预设识别，可搭配冷暖、明暗与饱和度描述。点「生成色卡」应用条件。'],
- ['只保留喜欢的颜色','点锁图标固定或解除颜色，指定色默认锁定。点击色名可以编辑。随机生成会清空风格并保留数量和锁定色。想完全随机时，先点重置。'],
+ ['指定色会排在哪里？','自由配色会保留指定色的色值和名称，按整张色卡的明暗和色调安排位置。若全部颜色都已指定，生成时只调整顺序。点「只换这一色」时，其他颜色留在原位。'],
+ ['只保留喜欢的颜色','点锁图标保留颜色或解除锁定，指定色默认锁定。点击色名可以编辑。随机生成会清空风格并保留数量和锁定色。想完全随机时，先点重置。'],
  ['怎样使用色卡？','点击色块就能复制色值。应用预览会选取或插值出五个代表色。导出图片时可隐藏标题、色名或色值，开发时也能导出 CSS 和 JSON。'],
  ['怎样整理收藏？','在「我的收藏」中新建合集并勾选色卡。点击色卡下方的文件夹，可同时加入多个合集。删除合集会保留其中的色卡。'],
  ['色卡保存在哪里？','合集、收藏和最近的历史记录保存在当前设备的浏览器中。清除网站数据会同时清除这些记录。']

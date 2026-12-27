@@ -76,10 +76,83 @@ window.Hue = (() => {
    })
  }
  const chromatic=([L,a,b])=>Math.hypot(a,b)>.026;
- function generate(n,raw,locks){
+ // Choose a representative of the whole group, ignoring near-neutral swatches.
+ function mainTone(pins){
+   const tones=pins.filter(chromatic);
+   if(!tones.length)return;
+   const score=p=>tones.reduce((sum,q)=>sum+dist(p,q),0)/tones.length-.3*lch(p)[1];
+   return tones.reduce((a,b)=>score(a)<=score(b)?a:b)
+ }
+ // Match pins to planned colors as a set. Each pin replaces a different
+ // candidate, minimizing total displacement even when two pins are similar.
+ function fillGaps(candidates,pins){
+   if(!pins.length)return candidates;
+   const size=1<<candidates.length;
+   const cost=new Float64Array(size).fill(Infinity);
+   const count=new Uint8Array(size);
+   const distances=pins.map(p=>candidates.map(q=>dist(p,q)**2));
+   let best=Infinity,used=0;
+   cost[0]=0;
+   for(let mask=0;mask<size;mask++){
+     if(mask)count[mask]=1+count[mask&(mask-1)];
+     const k=count[mask];
+     if(k===pins.length){
+       if(cost[mask]<best){best=cost[mask];used=mask}
+       continue
+     }
+     if(cost[mask]>=best)continue;
+     for(let j=0;j<candidates.length;j++){
+       const bit=1<<j;
+       if(mask&bit)continue;
+       const next=mask|bit;
+       cost[next]=Math.min(cost[next],cost[mask]+distances[k][j])
+     }
+   }
+   return candidates.filter((_,i)=>!(used&(1<<i)))
+ }
+ // Find the best complete path through up to twelve colors. Short perceptual
+ // steps keep hue families together. A soft lightness penalty limits zigzags
+ // while allowing a contrasting accent to sit naturally at either edge.
+ function arrange(items){
+   const n=items.length;
+   if(n<2)return items.slice();
+   const tones=items.map(c=>lab(c.hex));
+   const edges=tones.map(a=>tones.map(b=>{
+     const delta=dist(a,b);
+     const tint=Math.hypot(a[1]-b[1],a[2]-b[2]);
+     return delta+.75*delta*delta+1.2*tint+.25*Math.max(0,a[0]-b[0])
+   }));
+   const size=1<<n,full=size-1;
+   const cost=new Float64Array(size*n).fill(Infinity);
+   const prev=new Int8Array(size*n);
+   for(let i=0;i<n;i++)cost[(1<<i)*n+i]=0;
+   for(let mask=1;mask<full;mask++){
+     for(let last=mask;last;last&=last-1){
+       const i=31-Math.clz32(last&-last),base=cost[mask*n+i];
+       for(let rest=full^mask;rest;rest&=rest-1){
+         const bit=rest&-rest,j=31-Math.clz32(bit);
+         const at=(mask|bit)*n+j,score=base+edges[i][j];
+         if(score<cost[at]){cost[at]=score;prev[at]=i}
+       }
+     }
+   }
+   let end=0,mask=full;
+   for(let i=1;i<n;i++)if(cost[full*n+i]<cost[full*n+end])end=i;
+   const ordered=Array(n);
+   for(let pos=n-1;pos>=0;pos--){
+     ordered[pos]=items[end];
+     const last=prev[mask*n+end];mask^=1<<end;end=last
+   }
+   return ordered
+ }
+ function generate(n,raw,locks=[]){
+   // Only the color and its label are fixed. Canonicalize before sampling
+   // so neither the source slot nor the entry order biases the palette.
+   locks=locks.map(({hex,name})=>({hex,name,locked:true})).sort((a,b)=>a.hex<b.hex?-1:a.hex>b.hex?1:0);
+   if(locks.length===n)return {title:'自选配色',items:arrange(locks),matched:true};
    const plan=interpret(raw),pinLabs=locks.map(c=>lab(c.hex)),preset=choose(plan,pinLabs);
    const {wanted,avoid,gray,mono,low,high,pale,dark,warm,cool,contrast}=plan;
-   let anchor=pinLabs.find(chromatic);
+   let anchor=mainTone(pinLabs);
    const source=preset.labs.slice();
    if(!anchor)anchor=source.find(chromatic)||source[1];
    const [,ac,ah]=lch(anchor);
@@ -90,7 +163,7 @@ window.Hue = (() => {
    }
    const gain=between(.89,1.1),lift=between(-.038,.035),baseHue=ah+between(-7,7);
    const grad=mono||(!raw.trim()&&locks.length===1&&Math.random()<.22);
-   let candidates=resample(source,n).map((q,i)=>{
+   const candidates=resample(source,n).map((q,i)=>{
      let [L,C,H]=lch(q),t=i/(n-1);
      L+=lift+between(-.018,.018);C*=gain*between(.94,1.06);H+=angle+between(-3,3);
      if(grad){
@@ -128,19 +201,9 @@ window.Hue = (() => {
      for(let k=0;k<16&&avoid.some(h=>Math.abs(rotate(H,h))<27);k++)H+=29;
      return polar(clamp(L,.16,.975),C,H)
    });
-   const out=Array(n),assigned=[...pinLabs],used=locks.map(c=>c.name);
-   // Pair preserved colors with their nearest planned slots, keeping lock positions stable.
-   const taken=new Set(locks.filter(c=>c.index<n).map(c=>c.index));
-   locks.forEach((c,i)=>{
-     let slot=c.index;
-     if(slot>=n){slot=0;while(taken.has(slot))slot++;taken.add(slot)}
-     out[slot]={name:c.name,hex:c.hex,locked:true};
-     const diffs=candidates.map(q=>dist(q,pinLabs[i]));
-     candidates.splice(diffs.indexOf(Math.min(...diffs)),1)
-   });
-   for(let i=0;i<n;i++){
-     if(out[i])continue;
-     const v=candidates.shift(),[l,c,h]=lch(v);
+   const out=locks.slice(),assigned=pinLabs.slice(),used=locks.map(c=>c.name);
+   for(const v of fillGaps(candidates,pinLabs)){
+     const [l,c,h]=lch(v);
      let selected,highest=-1;
      for(let k=0;k<32;k++){
        let y=k===0?v:polar(clamp(l+between(-1,1)*(.018+k*.006),.12,.988),gray?0:c*between(.73,1.22),h+between(-1,1)*(avoid.length?0:mono?3:13));
@@ -149,11 +212,11 @@ window.Hue = (() => {
        if(d>Math.min(grad ? .06 : .082,.48/n))break
      }
      const name=InkNames.name(selected,used);
-     out[i]={hex:selected,name,locked:false};used.push(name);assigned.push(lab(selected))
+     out.push({hex:selected,name,locked:false});used.push(name);assigned.push(lab(selected))
    }
    const family=gray?'墨':wanted.slice(0,2).map(h=>Object.keys(colors).find(k=>colors[k]===h)).join('');
    const title=family?family+'色'+['序曲','光影','拾光','回响','印象'][Math.floor(between(0,5))]:preset.title;
-   return {title,items:out,matched:plan.known,term:preset.term}
+   return {title,items:locks.length?arrange(out):out,matched:plan.known,term:preset.term}
  }
  function displayColors(items){
    let labs=items.map(x=>lab(x.hex));
