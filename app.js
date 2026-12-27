@@ -1,6 +1,13 @@
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const shapes={
+ sliders:'M4 5h16M4 12h16M4 19h16M8 2.5v5M16 9.5v5M10 16.5v5',
+ picture:'M5 3.5h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2M3 17l5.5-5.5L13 16l3.5-3.5L21 17M17 8.4a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 1 1 2.8 0',
+ upload:'M7.4 17.5H6A5 5 0 0 1 5.4 7.6 7 7 0 0 1 18.8 9 4.4 4.4 0 0 1 18 17.7h-1.5M12 21V10m-4 4 4-4 4 4',
+ shield:'M12 2 4 5.3V12q0 5.3 8 10 8-4.7 8-10V5.3ZM9 11.8l2 2 4.4-4.5',
+ check:'M4 12l5 5L20 6',
+ dropper:'M3 21l3.5-1 10-10-3-3-10 10ZM11.5 5.5l7 7M14 7l3-3a2.1 2.1 0 0 1 3 3l-3 3',
+ layout:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M3 10h18M11 10v11',
  history:'M3 11a9 9 0 1 1 2.1 7M3 5v6h6M12 7v5l3.5 2',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9.4 9a2.7 2.7 0 1 1 4.2 2.3Q12 12.3 12 14M12 17h.01',
  settings:'M3 6h9m5 0h4M3 12h4m5 0h9M3 18h10m5 0h3M17 6a2.35 2.35 0 1 1-4.7 0 2.35 2.35 0 1 1 4.7 0M11.8 12a2.35 2.35 0 1 1-4.7 0 2.35 2.35 0 1 1 4.7 0M18 18a2.35 2.35 0 1 1-4.7 0 2.35 2.35 0 1 1 4.7 0',
@@ -73,12 +80,12 @@ function remember(p){
  recents=[{...clone(p),time:Date.now()},...recents.filter(q=>signature(p)!==signature(q))].slice(0,48);store('recents',recents)
 }
 function apply(newState,record=true){
- previous.push(clone(state));if(previous.length>70)previous.shift();next=[];
+ previous.push({...clone(state),view:activeView});if(previous.length>70)previous.shift();next=[];
  state=newState;render();if(record)remember(state)
 }
 function modify(fn,record=true){const q=clone(state);fn(q);apply(q,record)}
 function travel(a,b){
- if(!a.length)return;b.push(clone(state));state=a.pop();render()
+ if(!a.length)return;b.push({...clone(state),view:mode});state=a.pop();mode=state.view==='photo'?'photo':'free';delete state.view;render()
 }
 $('#undo').onclick=()=>travel(previous,next);$('#redo').onclick=()=>travel(next,previous);
 function toggleSave(p){
@@ -126,8 +133,8 @@ function paintCounts(){
  $('#counts').innerHTML=[3,4,5,6,7].map(n=>'<button class="num '+(n===state.count?'active':'')+'" data-number="'+n+'" '+(n<pins?'disabled title="请先解锁部分颜色"':'')+' aria-pressed="'+(n===state.count)+'">'+n+'</button>').join('')+
  '<div class="num more '+(more?'active':'')+'">'+(more?state.count||'自动':ico('more'))+'<select title="更多数量" aria-label="更多颜色数量">'+[0,2,3,4,5,6,7,8,9,10,11,12].map(n=>'<option value="'+n+'" '+(n===state.count?'selected':'')+' '+(n&&n<pins?'disabled':'')+'>'+(n?n+' 色':'自动')+'</option>').join('')+'</select></div>'
 }
-$('#counts').onclick=e=>{if(e.target.dataset.number){state.count=+e.target.dataset.number;paintCounts()}};
-$('#counts').onchange=e=>{state.count=+e.target.value;paintCounts()};
+$('#counts').onclick=e=>{if(e.target.dataset.number){pickCount(+e.target.dataset.number)}};
+$('#counts').onchange=e=>{pickCount(+e.target.value)};
 function paintSettings(){
  $('#anchors').innerHTML=locks().map(c=>'<div class="anchor"><button data-edit="'+c.index+'"><span class="dot" style="background:'+c.hex+'"></span><span class="anchor-label">'+escapeText(c.name)+'</span><small>'+c.hex+'</small></button>'+iconBtn('small','close','移除指定颜色','data-remove="'+c.index+'"')+'</div>').join('');
  $('#add').hidden=locks().length===12;
@@ -143,6 +150,7 @@ function paintPalette(){
    const light=Hue.lum(c.hex)>.27;
    return '<div class="swatch" data-idx="'+i+'"><div class="ink" style="--color:'+c.hex+';--tone:'+(light?'#242539':'#fff')+';--tint:'+(light?'#ffffff52':'#ffffff2e')+'">'+
     '<button class="copy-color" aria-label="复制'+escapeText(c.name)+'色值"></button>'+
+    (mode==='photo'&&c.share!=null&&state.photoId===photoId?'<span class="area-shares">'+(c.share<.005?'&lt;1':Math.round(c.share*100))+'%</span>':'')+
     iconBtn('lock '+(c.locked?'pinned':''),c.locked?'lock':'unlock',(c.locked?'解锁':'锁定')+c.name,'aria-pressed="'+c.locked+'"')+
     '<div class="swatch-actions">'+iconBtn('edit-color','pencil','调整颜色或名字')+(c.locked?'':iconBtn('swap','reset','只换这一色'))+'</div></div>'+
     '<div class="info"><button class="color-title" title="编辑「'+escapeText(c.name)+'」"><span>'+escapeText(c.name)+'</span>'+ico('pencil')+'</button><button class="swatch-value '+(format==='HEX'?'':'long')+'" title="复制色值"><span>'+Hue.format(c.hex,format).replace(/^(rgb|hsl)\((.+)\)$/i,'$2').replaceAll(', ',',')+'</span>'+ico('copy')+'</button></div></div>'
@@ -155,7 +163,9 @@ $('#palette').onclick=e=>{
  else if(b.matches('.edit-color,.color-title'))editor(i);
  else if(b.matches('.swap')){
   const fixed=state.items.map((v,index)=>({...v,index})).filter(q=>q.index!==i);
-  let fresh=Hue.generate(state.items.length,state.brief,fixed).items[i];
+  if(mode==='photo'){swapSpot(i);return}
+  if(state.items.length===1){toast('请先增加颜色数量');return}
+  const fresh=Hue.generate(state.items.length,state.brief,fixed).items[i];
   modify(q=>q.items[i]=fresh)
  }else{const value=Hue.format(c.hex,format);copy(value,'已复制 '+value)}
 };
@@ -163,10 +173,14 @@ $('#format').value=format;
 $('#format').onchange=e=>{format=e.target.value;store('format',format);paintPalette()};
 $('#copyAll').onclick=()=>copy(state.items.map(c=>Hue.format(c.hex,format)).join('\n'),'已复制全部 '+state.items.length+' 个色值');
 function render(){
+ if(mode==='photo'&&state.photoId){
+  if(images.has(state.photoId))photoId=state.photoId;else mode='free'
+ }
  $('#paletteTitle').textContent=state.title;$('#undo').disabled=!previous.length;$('#redo').disabled=!next.length;
- paintSave();paintSettings();paintPalette();paintArt()
+ paintSave();paintSettings();paintPalette();refreshStudio()
 }
 function go(random=false){
+ if(!random&&mode==='photo'){refreshSample();return}
  let pins=locks(),n=state.count||Math.max(Math.min(12,pins.length+1),Math.floor(3+Math.random()*6));
  if(n<pins.length){toast('颜色数量少于指定色，请增加数量或解除锁定');return}
  if(n===pins.length&&n===state.items.length){toast('全部颜色已锁定，请解锁一色或增加数量');return}
@@ -249,6 +263,8 @@ function editor(index){
   const name=label.value.trim()||InkNames.name(hex,state.items.filter((c,i)=>i!==slot).map(c=>c.name));
   modify(q=>{
     const c={hex,name,locked:true};
+    if(original&&original.hex===c.hex&&original.x!=null)Object.assign(c,{x:original.x,y:original.y,share:original.share});
+    else q.items.forEach(x=>delete x.share);
     if(slot===-1)q.items.push(c);else q.items[slot]=c;
     const count=q.items.filter(v=>v.locked).length;
     if(q.count&&q.count<count)q.count=count
@@ -260,7 +276,7 @@ const studyTitles=['风景插画','几何图案','品牌名片'];
 function paintArt(){
  $('#art').innerHTML=designStudies(state.items,'mini').map((svg,i)=>'<button aria-label="预览'+studyTitles[i]+'" data-card="'+i+'">'+svg+'</button>').join('')
 }
-$('#expand').onclick=()=>preview(0);$('#art').onclick=e=>{const card=e.target.closest('[data-card]');if(card)preview(+card.dataset.card)};
+$('#art').onclick=e=>{const card=e.target.closest('[data-card]');if(card)preview(+card.dataset.card)};
 function tabs(arr,active){
  return '<div class="format-tabs">'+arr.map((t,i)=>'<button type="button" data-tab="'+i+'" aria-pressed="'+(active===i)+'" class="'+(active===i?'active':'')+'">'+t+'</button>').join('')+'</div>'
 }
@@ -288,61 +304,24 @@ function raster(svg,w,h,name){
    }catch{fail()}
  };img.src=url
 }
-function exportPalette(){
- let tab=0,settings=read('export',{title:true,name:true,value:true}),f=format;
- const kinds=['PNG','SVG','CSS','JSON'];
- dialog('导出色卡','<div id="outTabs"></div><div id="sample"></div><div id="outOptions"><div class="checks">'+
- [['title','色卡标题'],['name','颜色名称'],['value','显示色值']].map(([k,v])=>'<label><input type="checkbox" data-key="'+k+'" '+(settings[k]?'checked':'')+'>'+v+'</label>').join('')+
- '</div></div><div class="row"><div id="outFmt"><select id="outformat" aria-label="导出色值格式"><option>HEX</option><option>RGB</option><option>HSL</option></select></div><div class="foot"><button class="btn secondary" id="copyCode">复制</button><button class="btn primary" id="exportFile"></button></div></div>','output');
- $('#outformat').value=f;
- let content,w,h;
- function svgCard(){
-   const n=state.items.length,cols=n>6?Math.ceil(n/2):n,rows=Math.ceil(n/cols);
-   w=1800;const pad=70,cell=(w-2*pad)/cols,height=rows>1?390:645,header=settings.title?209:pad,info=(settings.name?70:0)+(settings.value?48:0);
-   h=header+(height+info+pad)*rows;
-   const text=(x,y,font,str,weight=400,fill='#22232b',limit=cell-22)=>{
-     const size=Math.max(10,Math.min(font,limit/Array.from(str).reduce((w,c)=>w+(/[ -~]/.test(c)?.59:1),0)));
-     return '<text x="'+x+'" y="'+y+'" fill="'+fill+'" font-size="'+size+'" font-weight="'+weight+'">'+escapeText(str)+'</text>'
-   };
-   return '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'" font-family="Arial,PingFang SC,Microsoft YaHei,Noto Sans CJK SC,sans-serif"><rect width="100%" height="100%" fill="#fff"/>'+
-    (settings.title?text(pad,135,75,state.title,700,'#22232b',w-2*pad):'')+
-    state.items.map((c,i)=>{
-      const k=i%cols,r=Math.floor(i/cols),cc=r===1?n-cols:cols,dx=(w-2*pad)/cc,x=pad+dx*k,y=header+r*(height+info+pad);
-      return '<rect x="'+x+'" y="'+y+'" width="'+(dx+.2)+'" height="'+height+'" fill="'+c.hex+'"/>'+
-       (settings.name?text(x,y+height+64,41,c.name,600):'')+(settings.value?text(x,y+height+(settings.name?112:51),32,Hue.format(c.hex,f),400,'#626474'):'')
-    }).join('')+'</svg>'
- }
- function draw(){
-   $('#outTabs').innerHTML=tabs(kinds,tab);$('#outOptions').hidden=tab>1;
-   $('#outformat').hidden=tab<2&&!settings.value;$('#copyCode').hidden=tab<2;
-   $('#exportFile').innerHTML=ico('download')+'下载 '+kinds[tab];
-   if(tab<2)content=svgCard();
-   else if(tab===2)content=':root {\n'+state.items.map((c,i)=>'  --color-'+(i+1)+': '+Hue.format(c.hex,f)+'; /* '+c.name.replaceAll('*/','* /')+' */').join('\n')+'\n}';
-   else content=JSON.stringify({title:state.title,format:f,colors:state.items.map(c=>({name:c.name,value:Hue.format(c.hex,f)}))},null,2);
-   $('#sample').innerHTML=tab>=2?'<pre>'+escapeText(content)+'</pre>':content;
- }
- $('#outTabs').onclick=e=>{if(e.target.dataset.tab){tab=+e.target.dataset.tab;draw()}};
- $('#outOptions').onchange=e=>{settings[e.target.dataset.key]=e.target.checked;store('export',settings);draw()};
- $('#outformat').onchange=e=>{f=e.target.value;draw()};
- $('#copyCode').onclick=()=>copy(content,'已复制 '+kinds[tab]);
- $('#exportFile').onclick=()=>{
-   if(tab===0){raster(content,w,h,state.title);return}
-   download(new Blob([content],{type:['','image/svg+xml','text/css','application/json'][tab]+';charset=utf-8'}),state.title+'.'+kinds[tab].toLowerCase());
-   dlg.close();toast('已生成 '+kinds[tab]+' 文件')
- };draw()
-}
-$('#export').onclick=exportPalette;$('#export').setAttribute('aria-label','导出色卡');
+$('#export').onclick=()=>openLayout();$('#export').setAttribute('aria-label','排版与导出色卡');
 const strip=p=>p.items.map(c=>'<span style="background:'+c.hex+'"></span>').join('');
 const page=()=>['#saved','#explore'].includes(location.hash)?location.hash.slice(1):'studio';
 let group='全部',visible=[];
 function loadPalette(p){
- const copy=clone(p);delete copy.time;apply(copy);if(dlg.open)dlg.close();location.hash='studio';window.scrollTo(0,0)
+ requestId++;$('#photoArea').removeAttribute('aria-busy');
+ // Older saved palettes can always be edited as colors, regardless of their source.
+ const {title,items,count,brief='',group,photoId,preference}=clone(p);
+ const copy={title,items,count,brief,group};
+ mode=photoId&&images.has(photoId)?'photo':'free';
+ if(mode==='photo')Object.assign(copy,{kind:'photo',photoId,preference});
+ apply(copy);if(dlg.open)dlg.close();location.hash='studio';window.scrollTo(0,0)
 }
 // Album membership is separate from the original saved palettes and gallery tags.
 let albums=read('favoriteAlbums',[]),albumFilter='all';
 const albumsFor=p=>{const key=signature(p);return albums.filter(a=>a.keys.includes(key))};
 const currentAlbum=()=>albums.find(a=>a.id===albumFilter);
-const makeAlbum=(name,keys)=>({id:crypto.randomUUID(),name,keys});
+const makeAlbum=(name,keys)=>({id:crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2),name,keys});
 function refreshFavorites(){
  if(!['all','loose'].includes(albumFilter)&&!currentAlbum())albumFilter='all';
  paintSave();if(page()!=='studio')paintLibrary()
@@ -529,7 +508,10 @@ $('#history').onclick=()=>{
  $('.hist').onclick=e=>{let b=e.target.closest('button');if(b)loadPalette(list[+b.dataset.record])}
 };
 $('#help').onclick=()=>dialog('使用帮助','<div class="explain">'+[
- ['从哪里开始？','直接点「随机生成」即可。默认生成 5 色，数量栏的更多选项支持 2 至 12 色，选「自动」可让数量随搭配变化。'],
+ ['怎样从图片提取颜色？','上传、拖入或粘贴一张图片，也可以点示例图片。拖动圆点就能调整取色位置，锁定的颜色会保留。色块占比为抽样估算，移动后不再显示这一组的占比。'],
+ ['图片会保存吗？','原图仅在当前标签页临时使用。历史和收藏只保存配色与相关设置。关闭页面后，如要导出带原图的版式，请重新选择图片。'],
+ ['怎样排版？','点击下方的版式或上方的「导出色卡」，设置比例、背景和文字后保存。选择影集版式会使用当前图片，其他模式下会使用配色插画。'],
+ ['从哪里开始？','在「自由配色」里直接点「随机生成」即可。默认生成 5 色，数量栏的更多选项支持 2 至 12 色，选「自动」可让数量随搭配变化。'],
  ['怎样指定颜色？','点「添加颜色」，可用取色器、HEX 或 RGB 数值。输入色名后点选建议会填入对应色值，也可直接填写自己的名字。色名是近似描述，以色值为准。'],
  ['怎么让配色更接近想法？','试试「雨后的森林，低饱和」或「粉紫色渐变」。风格通过本地关键词和预设识别，可搭配冷暖、明暗与饱和度描述。点「生成色卡」应用条件。'],
  ['只保留喜欢的颜色','点锁图标固定或解除颜色，指定色默认锁定。点击色名可以编辑。随机生成会清空风格并保留数量和锁定色。想完全随机时，先点重置。'],
@@ -542,4 +524,4 @@ document.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)travel(next,previous);else travel(previous,next)}
  if(e.code==='Space'&&e.target===document.body){e.preventDefault();go()}
 });
-render();route();
+
