@@ -150,3 +150,25 @@ dialog.typesetter{width:1010px}
  #examples button{aspect-ratio:1.5}
 }
 @media(max-width:365px){.version{display:none}.hint{font-size:11px}#studio .actions{gap:3px}.type-controls .checks{gap:8px}.side-body{padding:15px}}
+
+/* Keep touch scrolling available beside the draggable color field. */
+.sortable .copy-color{cursor:grab;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}
+.sortable .copy-color:active:not(:disabled){cursor:grabbing;transform:none}
+.sortable .copy-color::after{content:'';position:absolute;left:50%;top:17px;transform:translateX(-50%);width:18px;height:12px;background:radial-gradient(circle,currentColor 1.2px,transparent 1.5px) 0 0 / 6px 6px;opacity:0;transition:opacity .15s;pointer-events:none}
+.sortable .ink:hover .copy-color::after,.sortable .copy-color:focus-visible::after{opacity:.75}
+@media(hover:none){.sortable .copy-color::after{opacity:.65}}
+@media(max-width:580px){
+ .sortable .copy-color::after{top:50%;left:59%;transform:translate(-50%,-50%);width:12px;height:18px}
+}
+@media(min-width:581px){
+ #studio[data-mode=photo] .multi .swatch-actions{bottom:5px}
+ #studio[data-mode=photo] .multi .swatch-actions .icon{width:30px;height:30px}
+}
+.sorting,.sorting *{cursor:grabbing!important;user-select:none}
+.sorting .moving .ink{outline:2px dashed var(--tone);outline-offset:-6px}
+.sorting .moving .info{opacity:.55}
+.sorting .ink .swatch-actions,.sorting .ink .lock,.sorting .ink .copy-color::after{opacity:0}
+.move-badge{position:fixed;top:0;left:0;z-index:1000;display:flex;gap:9px;align-items:center;background:white;color:var(--fg);padding:6px 12px 6px 6px;box-shadow:0 4px 20px #16143135;border-radius:11px;pointer-events:none;font-size:13px;font-weight:600;white-space:nowrap}
+.move-badge i{width:28px;height:28px;border-radius:7px;box-shadow:inset 0 0 0 1px #0001}
+.move-badge span{max-width:min(30vw,140px);overflow:hidden;text-overflow:ellipsis}
+.move-badge b{font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}

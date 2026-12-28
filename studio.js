@@ -249,7 +249,8 @@ function refreshStudio(){
  $('#photoArea').hidden=!rec;$('#clearPhoto').hidden=!rec?.user;
  $('#random').hidden=isPhoto;$('#privacy').hidden=!isPhoto;
  $('#generate').innerHTML=ico(isPhoto?'dropper':'spark')+'<span>'+(isPhoto?'提取色卡':'生成色卡')+'</span>';
- $('#tips').innerHTML=ico(isPhoto?'dropper':'mouse')+(isPhoto?'拖动取色点微调<span class="wide-hint">，点击色块复制色值</span>':'点击色块复制色值<span class="wide-hint">，按空格键换一组</span>');
+ $('#tips').innerHTML=ico(isPhoto?'dropper':'mouse')+'拖动色块排序，点击复制<span class="wide-hint">'+
+  (isPhoto?'，拖动取色点微调':'，按空格键换一组')+'</span>';
  if(isPhoto){
   $$('#preference button').forEach(b=>setPressed(b,b.dataset.pref===preference));
   $$('#examples button').forEach(b=>setPressed(b,'demo'+b.dataset.demo===photoId));

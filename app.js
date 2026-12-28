@@ -142,14 +142,141 @@ function paintSettings(){
 }
 $('#anchors').onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-edit'))editor(+b.dataset.edit);else pin(+b.dataset.remove)};
 $('#add').onclick=()=>editor();
+// Reorder whole items so a swatch keeps its name, lock and sample coordinates.
+function moveColor(items,from,to){
+ const result=items.slice();
+ if(from!==to&&from>=0&&from<items.length&&to>=0&&to<items.length)
+  result.splice(to,0,result.splice(from,1)[0]);
+ return result
+}
+function colorDropIndex(boxes,x,y){
+ return boxes.findIndex(r=>x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom)
+}
+function installReorder(palette){
+ let drag=null,suppressClick=false;
+ function move(from,to,keyboard=false){
+  if(to<0||to>=state.items.length||to===from)return;
+  modify(q=>{q.items=moveColor(q.items,from,to)});
+  if(keyboard){
+   palette.children[to].querySelector('.copy-color').focus({preventScroll:true});
+   palette.children[to].scrollIntoView({block:'nearest'});
+   toast('「'+state.items[to].name+'」已移至第 '+(to+1)+' 位')
+  }
+ }
+ function clearDrag(){
+  if(!drag)return;
+  const d=drag;drag=null;
+  cancelAnimationFrame(d.frame);
+  if(d.button.hasPointerCapture(d.id))d.button.releasePointerCapture(d.id);
+  if(!d.badge)return;
+  d.badge.remove();
+  palette.classList.remove('sorting');
+  d.nodes[d.from].classList.remove('moving');
+  d.nodes.forEach(el=>el.style.removeProperty('order'));
+  d.animations.forEach(a=>a.cancel())
+ }
+ function startPreview(d){
+  suppressClick=true;
+  const c=state.items[d.from];
+  d.badge=document.createElement('div');
+  d.badge.className='move-badge';
+  d.badge.setAttribute('aria-hidden','true');
+  d.badge.innerHTML='<i></i><span></span><b></b>';
+  d.badge.firstChild.style.backgroundColor=c.hex;
+  d.badge.children[1].textContent=c.name;
+  document.body.append(d.badge);
+  palette.classList.add('sorting');
+  d.nodes[d.from].classList.add('moving')
+ }
+ function preview(d){
+  // Use the original slots even while swatches animate across rows.
+  const rect=palette.getBoundingClientRect();
+  const to=colorDropIndex(d.boxes,d.x-rect.left,d.y-rect.top);
+  if(d.to!==to){
+   d.to=to;
+   d.badge.lastChild.textContent=to<0?'松开取消':(to+1)+' / '+d.nodes.length;
+   const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches&&d.button.animate;
+   const before=animate&&d.nodes.map(n=>n.getBoundingClientRect());
+   d.animations.forEach(a=>a.cancel());d.animations=[];
+   moveColor(d.nodes,d.from,to).forEach((node,i)=>node.style.order=i);
+   if(animate)d.nodes.forEach((node,i)=>{
+    if(i===d.from)return;
+    const b=node.getBoundingClientRect(),x=before[i].left-b.left,y=before[i].top-b.top;
+    if(x||y)d.animations.push(node.animate([{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],{duration:145,easing:'ease-out'}))
+   })
+  }
+  const w=d.badge.offsetWidth;
+  d.badge.style.transform='translate('+Math.max(6,Math.min(innerWidth-w-6,d.x-w/2))+'px,'+(d.y<68?d.y+20:d.y-58)+'px)';
+  if(!d.frame&&d.x>=rect.left&&d.x<rect.right&&(d.y<48||d.y>innerHeight-48)){
+   d.frame=requestAnimationFrame(()=>{
+    d.frame=0;if(d!==drag)return;
+    const before=scrollY;
+    if(d.y<48&&rect.top<0)window.scrollBy(0,-10);
+    else if(d.y>innerHeight-48&&rect.bottom>innerHeight)window.scrollBy(0,10);
+    if(before!==scrollY)preview(d)
+   })
+  }
+ }
+ function update(e){
+  const d=drag;
+  if(!d||e.pointerId!==d.id)return;
+  d.x=e.clientX;d.y=e.clientY;
+  if(!d.badge){
+   if(Math.hypot(d.x-d.sx,d.y-d.sy)<(e.pointerType==='touch'?9:5))return;
+   startPreview(d)
+  }
+  preview(d)
+ }
+ palette.addEventListener('pointerdown',e=>{
+  if(e.button!==0||!e.isPrimary||drag)return;
+  suppressClick=false;
+  const button=e.target.closest('.copy-color');
+  if(!button||state.items.length<2)return;
+  const nodes=Array.from(palette.children),p=palette.getBoundingClientRect();
+  const boxes=nodes.map(n=>{
+   const r=n.getBoundingClientRect();
+   return {left:r.left-p.left,right:r.right-p.left,top:r.top-p.top,bottom:r.bottom-p.top}
+  });
+  button.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,button,nodes,boxes,from:+button.closest('.swatch').dataset.idx,
+        sx:e.clientX,sy:e.clientY,frame:0,animations:[]}
+ });
+ palette.addEventListener('pointermove',update);
+ palette.addEventListener('pointerup',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  update(e);
+  const {from,to,badge}=drag;
+  clearDrag();
+  if(badge)move(from,to)
+ });
+ for(const event of ['pointercancel','lostpointercapture']){
+  palette.addEventListener(event,e=>{if(drag&&e.pointerId===drag.id)clearDrag()})
+ }
+ palette.addEventListener('click',e=>{
+  if(suppressClick&&e.detail){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}
+ },true);
+ palette.addEventListener('contextmenu',e=>{if(drag)e.preventDefault()});
+ palette.addEventListener('keydown',e=>{
+  if(drag||!e.target.matches('.copy-color')||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  const n=state.items.length,from=+e.target.closest('.swatch').dataset.idx;
+  const step=n>6&&matchMedia('(min-width:581px)').matches?Math.ceil(n/2):1;
+  const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-step,ArrowDown:step}[e.key];
+  if(delta){e.preventDefault();move(from,from+delta,true)}
+ });
+ document.addEventListener('keydown',e=>{if(drag&&e.key==='Escape'){e.preventDefault();clearDrag()}});
+ for(const event of ['blur','resize','hashchange','pagehide'])window.addEventListener(event,clearDrag);
+ return clearDrag
+}
+const cancelReorder=installReorder($('#palette'));
 function paintPalette(){
+ cancelReorder();
  let n=state.items.length;
- const palette=$('#palette');palette.classList.toggle('multi',n>6);palette.classList.toggle('six',n===6||n>10);
+ const palette=$('#palette');palette.classList.toggle('sortable',n>1);palette.classList.toggle('multi',n>6);palette.classList.toggle('six',n===6||n>10);
  palette.style.setProperty('--cols',n>6?Math.ceil(n/2):n);
  palette.innerHTML=state.items.map((c,i)=>{
    const light=Hue.lum(c.hex)>.27;
    return '<div class="swatch" data-idx="'+i+'"><div class="ink" style="--color:'+c.hex+';--tone:'+(light?'#242539':'#fff')+';--tint:'+(light?'#ffffff52':'#ffffff2e')+'">'+
-    '<button class="copy-color" aria-label="复制'+escapeText(c.name)+'色值"></button>'+
+    '<button class="copy-color" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" aria-description="拖动或按方向键调整顺序，点击复制色值" aria-label="复制'+escapeText(c.name)+'色值"></button>'+
     (mode==='photo'&&c.share!=null&&state.photoId===photoId?'<span class="area-shares">'+(c.share<.005?'&lt;1':Math.round(c.share*100))+'%</span>':'')+
     iconBtn('lock '+(c.locked?'pinned':''),c.locked?'lock':'unlock',(c.locked?'解锁':'锁定')+c.name,'aria-pressed="'+c.locked+'"')+
     '<div class="swatch-actions">'+iconBtn('edit-color','pencil','调整颜色或名字')+(c.locked?'':iconBtn('swap','reset','只换这一色'))+'</div></div>'+
@@ -520,6 +647,7 @@ $('#help').onclick=()=>dialog('使用帮助','<div class="explain">'+[
  ['怎么让配色更接近想法？','试试「雨后的森林，低饱和」或「粉紫色渐变」。风格通过本地关键词和预设识别，可搭配冷暖、明暗与饱和度描述。点「生成色卡」应用条件。'],
  ['指定色会排在哪里？','自由配色会保留指定色的色值和名称，按整张色卡的明暗和色调安排位置。若全部颜色都已指定，生成时只调整顺序。点「只换这一色」时，其他颜色留在原位。'],
  ['只保留喜欢的颜色','点锁图标保留颜色或解除锁定，指定色默认锁定。点击色名可以编辑。随机生成会清空风格并保留数量和锁定色。想完全随机时，先点重置。'],
+ ['怎样调整颜色顺序？','按住色块拖到想放的位置，松手后其他颜色会依次让位。拖出色卡松手或按 Esc 取消，也可以用「撤销」恢复。用 Tab 选中色块后，按方向键也能移动。锁定的颜色同样可以移动。'],
  ['怎样使用色卡？','点击色块就能复制色值。应用预览会选取或插值出五个代表色。导出图片时可隐藏标题、色名或色值，开发时也能导出 CSS 和 JSON。'],
  ['怎样整理收藏？','在「我的收藏」中新建合集并勾选色卡。点击色卡下方的文件夹，可同时加入多个合集。删除合集会保留其中的色卡。'],
  ['色卡保存在哪里？','合集、收藏和最近的历史记录保存在当前设备的浏览器中。清除网站数据会同时清除这些记录。']
